@@ -107,7 +107,7 @@
       this.pace = pace;
       const k = this.skill * pace;
       for (let i = 0; i < this._baseProf.length; i++) this.speedProf[i] = Math.min(this._baseProf[i] * k, 95);
-      this.noiseAmp = 0.7 * Math.max(0, 1 - k) + 0.06;
+      this.noiseAmp = pace >= 1 ? 0.03 : 0.7 * Math.max(0, 1 - k) + 0.06;
     }
 
     reset() {
@@ -208,7 +208,8 @@
         for (const o of racers) if (o.isPlayer) playerS = o.lap * track.length + o.physics.s;
         const myS = r.lap * track.length + s;
         const gap = playerS - myS;
-        const want = gap > 70 ? 1.028 : (gap < -70 ? 0.972 : 1);
+        const push = this.pace >= 1 ? U.clamp((gap - 40) / 400, 0, 1) * 0.045 : 0;
+        const want = gap > 70 ? 1.028 + push : (gap < -70 ? 0.972 : 1);
         this.rubber = U.damp(this.rubber, want, 0.25, dt);
       }
 
@@ -216,7 +217,7 @@
       this.mistakeTimer -= dt;
       if (this.mistakeTimer < 0) {
         this.mistakeTimer = 7 + this.rng() * 16;
-        if (this.rng() < (1 - this.skill * this.pace) * 1.6) this.mistakeActive = 1.8;
+        if (this.pace < 1 && this.rng() < (1 - this.skill * this.pace) * 1.6) this.mistakeActive = 1.8;
       }
       if (this.mistakeActive > 0) this.mistakeActive -= dt;
 
@@ -302,6 +303,10 @@
       // don't power-slide the car away on high-curvature exits
       const curvHere = Math.abs(track.curvature[Math.round(s / track.ds) % N]);
       if (curvHere > 0.012 && v > 22) ctl.throttle = Math.min(ctl.throttle, 0.75);
+      // traction control: rear sliding → feed throttle back gently, don't spin
+      const tc = this.pace >= 1 ? 1 : 0.5;
+      if (ph.slipRear > 0.55) ctl.throttle = Math.min(ctl.throttle, U.lerp(1, 0.35, U.clamp((ph.slipRear - 0.55) / 0.45, 0, 1) * tc));
+      if (ph.slipFront > 0.8 && v > 25 && this.pace >= 1) { ctl.throttle = Math.min(ctl.throttle, 0.5); }
       ctl.drs = ph.drsAvail;
     }
   };

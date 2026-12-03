@@ -149,8 +149,8 @@
   // ---------------- AI difficulty ----------------
   const DIFFICULTY = {
     EASY:   { pace: 0.90, grip: 0.97,  power: 0.95 },
-    MEDIUM: { pace: 1.00, grip: 0.985, power: 0.99 }, // original tuning
-    HARD:   { pace: 1.03, grip: 1.0,   power: 1.02 },
+    MEDIUM: { pace: 1.00, grip: 1.0,   power: 1.0 },  // same car as the player, clean driving
+    HARD:   { pace: 1.04, grip: 1.03,  power: 1.03 },
   };
   let difficulty = 'MEDIUM';
   try { const d = localStorage.getItem('f1gp.difficulty'); if (DIFFICULTY[d]) difficulty = d; } catch (e) { /* storage off */ }
