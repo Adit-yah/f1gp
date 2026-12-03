@@ -979,23 +979,66 @@
     const gantrySign = new THREE.Mesh(new THREE.PlaneGeometry(track.width + 3.5, 0.72),
       new THREE.MeshBasicMaterial({ map: standSignTex }));
     gantrySign.position.set(0, 6.62, -0.36); gantry.add(gantrySign);
-    const podMats = [];
+    // F1-style light panels: 5 black housings hanging off the beam, each
+    // with 4 rows x 2 round lamps under little visors. The top two rows are
+    // the red start lights (lit together per panel); the bottom rows stay dark.
+    const housingMat = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.6, metalness: 0.3 });
+    const visorMat = new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.8 });
+    const lampOff = new THREE.MeshStandardMaterial({ color: 0x2a0606, roughness: 0.35, metalness: 0.1 });
+    const lampDim = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.35 });
+    const lampOn = new THREE.MeshBasicMaterial({ color: 0xff2a14, toneMapped: false });
+    const lampGlowTex = F1.makeTexture(64, 64, (c, w, h) => {
+      const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      g.addColorStop(0, 'rgba(255,90,60,1)'); g.addColorStop(0.25, 'rgba(255,40,20,0.55)');
+      g.addColorStop(1, 'rgba(255,20,10,0)');
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
+    });
+    const lampGlowMat = new THREE.MeshBasicMaterial({ map: lampGlowTex, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, toneMapped: false });
+    const lampGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.08, 20).rotateX(Math.PI / 2);
+    const visorGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.16, 20, 1, true, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2);
+    const lampGlowGeo = new THREE.PlaneGeometry(1.3, 1.3);
+    const panelLamps = []; // per panel: { lamps: [mesh], glows: [mesh] }
     for (let i = 0; i < 5; i++) {
-      const podMat = new THREE.MeshStandardMaterial({
-        color: 0x230b0b, emissive: 0xff2010, emissiveIntensity: 0, roughness: 0.5,
-      });
-      podMats.push(podMat);
-      const pod = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 0.45), podMat);
-      pod.position.set((i - 2) * 1.8, 6.6, -0.62);
-      gantry.add(pod);
+      const px = (i - 2) * 1.55;
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.15, 0.42), housingMat);
+      housing.position.set(px, 5.55, -0.6);
+      gantry.add(housing);
+      const entry = { lamps: [], glows: [] };
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 2; col++) {
+          const lx = px + (col - 0.5) * 0.46, ly = 6.3 - row * 0.5, lz = -0.84;
+          const red = row < 2;
+          const lamp = new THREE.Mesh(lampGeo, red ? lampOff : lampDim);
+          lamp.position.set(lx, ly, lz);
+          gantry.add(lamp);
+          const visor = new THREE.Mesh(visorGeo, visorMat);
+          visor.position.set(lx, ly + 0.02, lz - 0.08);
+          gantry.add(visor);
+          if (red) {
+            entry.lamps.push(lamp);
+            const glow = new THREE.Mesh(lampGlowGeo, lampGlowMat);
+            glow.position.set(lx, ly, lz - 0.06);
+            glow.rotation.y = Math.PI; // face the approaching cars (-Z side)
+            glow.visible = false;
+            gantry.add(glow);
+            entry.glows.push(glow);
+          }
+        }
+      }
+      panelLamps.push(entry);
     }
     const gInfo = track.sampleAt(6);
     gantry.position.copy(gInfo.pos);
     gantry.rotation.y = Math.atan2(gInfo.tangent.x, gInfo.tangent.z);
-    gantry.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    gantry.traverse(o => { if (o.isMesh) o.castShadow = o.material !== lampGlowMat; });
     scene.add(gantry);
     env.setStartLights = function (count) {
-      for (let i = 0; i < 5; i++) podMats[i].emissiveIntensity = (i < count) ? 2.8 : 0.0;
+      for (let i = 0; i < 5; i++) {
+        const on = (4 - i) < count; // fill left→right as seen from the grid
+        for (const l of panelLamps[i].lamps) l.material = on ? lampOn : lampOff;
+        for (const g of panelLamps[i].glows) g.visible = on;
+      }
     };
 
     // ---- ad boards ----

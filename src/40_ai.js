@@ -82,6 +82,8 @@
           prof[j] = Math.min(prof[j], Math.sqrt(prv * prv + 2 * aa * ds));
         }
       }
+      this._baseProf = Array.from(prof); // pre-skill profile, for setPace()
+      this.pace = 1;
       for (let i = 0; i < N; i++) prof[i] = Math.min(prof[i] * this.skill, 95);
       this.speedProf = Array.from(prof);
 
@@ -97,6 +99,15 @@
       this.rubber = 1;
       this.avoidOffset = 0;   // smoothed passing offset
       this._tp = new THREE.Vector3();
+    }
+
+    /* Difficulty: scale the target speed profile (and how sloppy the
+       driver is). pace 1 = original behaviour. */
+    setPace(pace) {
+      this.pace = pace;
+      const k = this.skill * pace;
+      for (let i = 0; i < this._baseProf.length; i++) this.speedProf[i] = Math.min(this._baseProf[i] * k, 95);
+      this.noiseAmp = 0.7 * Math.max(0, 1 - k) + 0.06;
     }
 
     reset() {
@@ -205,7 +216,7 @@
       this.mistakeTimer -= dt;
       if (this.mistakeTimer < 0) {
         this.mistakeTimer = 7 + this.rng() * 16;
-        if (this.rng() < (1 - this.skill) * 1.6) this.mistakeActive = 1.8;
+        if (this.rng() < (1 - this.skill * this.pace) * 1.6) this.mistakeActive = 1.8;
       }
       if (this.mistakeActive > 0) this.mistakeActive -= dt;
 

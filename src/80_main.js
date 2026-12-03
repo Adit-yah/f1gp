@@ -146,6 +146,56 @@
     hud.showResults(rows, 'GRAND PRIX DEL SOLE · 3 LAPS');
   };
 
+  // ---------------- AI difficulty ----------------
+  const DIFFICULTY = {
+    EASY:   { pace: 0.90, grip: 0.97,  power: 0.95 },
+    MEDIUM: { pace: 1.00, grip: 0.985, power: 0.99 }, // original tuning
+    HARD:   { pace: 1.03, grip: 1.0,   power: 1.02 },
+  };
+  let difficulty = 'MEDIUM';
+  try { const d = localStorage.getItem('f1gp.difficulty'); if (DIFFICULTY[d]) difficulty = d; } catch (e) { /* storage off */ }
+  function applyDifficulty() {
+    const d = DIFFICULTY[difficulty];
+    for (const r of racers) {
+      if (!r.ai) continue;
+      r.ai.setPace(d.pace);
+      r.physics.tuning.gripMul = d.grip;
+      r.physics.tuning.powerMul = d.power;
+    }
+  }
+  (function buildDifficultyPicker() {
+    const startBtn = document.getElementById('h-startbtn');
+    if (!startBtn) return;
+    const css = document.createElement('style');
+    css.textContent = `
+      .f1diff { display: flex; align-items: center; gap: 8px; margin: -8px 0 18px; }
+      .f1diff span { color: #8b97a6; font: 800 9px Segoe UI, Arial, sans-serif; letter-spacing: 2px; margin-right: 6px; }
+      .f1diff button { background: rgba(255,255,255,0.06); color: #c8d0db; border: 1px solid rgba(255,255,255,0.18);
+        padding: 8px 14px; font: 800 11px Segoe UI, Arial, sans-serif; letter-spacing: 2px; cursor: pointer; border-radius: 2px; }
+      .f1diff button.sel { background: #ff3b30; border-color: #ff3b30; color: #fff; }`;
+    document.head.appendChild(css);
+    const row = document.createElement('div');
+    row.className = 'f1diff';
+    row.innerHTML = '<span>AI DIFFICULTY</span>';
+    for (const name of Object.keys(DIFFICULTY)) {
+      const b = document.createElement('button');
+      b.textContent = name; b.dataset.d = name;
+      b.addEventListener('click', () => {
+        difficulty = name;
+        try { localStorage.setItem('f1gp.difficulty', name); } catch (e) { /* storage off */ }
+        row.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x.dataset.d === name));
+        applyDifficulty();
+        b.blur();
+      });
+      row.appendChild(b);
+    }
+    row.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x.dataset.d === difficulty));
+    const actions = startBtn.parentNode;
+    actions.parentNode.insertBefore(row, actions);
+  })();
+  applyDifficulty();
+  window.__f1difficulty = () => difficulty;
+
   function startRace() {
     if (race.state !== 'menu') return;
     audio.init();
