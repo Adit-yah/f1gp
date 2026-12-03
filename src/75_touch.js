@@ -8,14 +8,26 @@
    ============================================================ */
 (function () {
   F1.TouchControls = {
+    /* Auto-detect: show only when the device's MAIN input is a finger
+       (phones/tablets). Touchscreen laptops have a mouse/trackpad as their
+       primary pointer, so they stay hidden. Re-checked live, so a tablet
+       that gets a keyboard/trackpad attached hides them automatically.
+       ?touch=1 forces on, ?touch=0 forces off. */
+    _mq: null,
     shouldShow() {
-      const q = /[?&]touch=1\b/.test(location.search);
-      const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-      return q || coarse || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+      if (/[?&]touch=1\b/.test(location.search)) return true;
+      if (/[?&]touch=0\b/.test(location.search)) return false;
+      if (!window.matchMedia) return false;
+      if (!this._mq) {
+        this._mq = {
+          coarse: window.matchMedia('(pointer: coarse)'),
+          hover: window.matchMedia('(hover: hover)'),
+        };
+      }
+      return this._mq.coarse.matches && !this._mq.hover.matches;
     },
 
     attach(input, isRacing) {
-      if (!this.shouldShow()) return null;
       const css = document.createElement('style');
       css.textContent = `
         #f1touch { position: fixed; inset: 0; z-index: 55; pointer-events: none;
@@ -86,7 +98,7 @@
 
       // only show while actually driving (menus/pause use their own buttons)
       const tick = () => {
-        root.classList.toggle('hidden', !isRacing());
+        root.classList.toggle('hidden', !isRacing() || !this.shouldShow());
         requestAnimationFrame(tick);
       };
       tick();
