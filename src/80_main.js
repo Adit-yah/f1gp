@@ -256,6 +256,7 @@
     else hud.hidePause();
   }
   hud.onResumeRequest = () => setPaused(false);
+  F1.TouchControls.attach(input, () => !paused && (race.state === 'racing' || race.state === 'countdown'));
 
   function handleKeys() {
     let camChanged = false;
