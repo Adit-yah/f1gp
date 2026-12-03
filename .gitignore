@@ -1,10 +1,15 @@
 # Build outputs
 dist/
 f1.html
+*.mp4
 
 # Non-deployment / local files
 SPEC.md
 webgltest.html
+GAUNTLET_BRIEF.md
+backup_before_gauntlet/
+__pycache__/
+*.pyc
 
 # Dependencies & OS
 node_modules/
