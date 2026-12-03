@@ -258,10 +258,18 @@
   hud.onResumeRequest = () => setPaused(false);
 
   function handleKeys() {
+    let camChanged = false;
     if (input.consumePress('KeyC')) {
-      director.cycle();
-      player.visual.setCockpitMode(director.mode === 0);
+      director.cycle(input.down('ShiftLeft') || input.down('ShiftRight') ? -1 : 1);
+      camChanged = true;
     }
+    for (let n = 1; n <= 9; n++) {
+      if (input.consumePress('Digit' + n) || input.consumePress('Numpad' + n)) {
+        director.selectSlot(n);
+        camChanged = true;
+      }
+    }
+    if (camChanged) player.visual.setCockpitMode(director.mode === 0);
     if (input.consumePress('KeyM')) audio.setMuted(!audio.muted);
     if (input.consumePress('Enter')) startRace();
     if (input.consumePress('KeyR')) restartRace();

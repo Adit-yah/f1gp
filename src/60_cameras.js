@@ -1,6 +1,7 @@
 'use strict';
 /* ============================================================
-   60_cameras.js — camera director (cockpit / chase / TV cinematic)
+   60_cameras.js — camera director (9 player cameras: chase, far chase,
+   drone, T-cam, cockpit, sidepod, nose, rear view, TV cinematic)
    INTEGRATION NOTES:
    - Owns the single game camera. update(dt, racer, racers, phase) with
      phase ∈ 'menu' | 'countdown' | 'racing' | 'finished'.
@@ -61,11 +62,58 @@
       this._shots.push({ type: 'heli', s: -1 });
     }
 
-    cycle() { this.setMode((this.mode + 1) % 3); }
+    /* Player-selectable cameras. Mode ids 0-2 are the originals (0 is
+       special: main.js hides the player's helmet for it). CYCLE is the
+       order C / Shift+C steps through and keys 1-9 select directly. */
+    static get MODES() {
+      return {
+        0: { name: 'COCKPIT', onboard: true },
+        1: { name: 'CHASE', onboard: false },
+        2: { name: 'TV CINEMATIC', onboard: false },
+        3: { name: 'T-CAM', onboard: true },
+        4: { name: 'NOSE CAM', onboard: true },
+        5: { name: 'FAR CHASE', onboard: false },
+        6: { name: 'SIDEPOD CAM', onboard: true },
+        7: { name: 'REAR VIEW', onboard: true },
+        8: { name: 'DRONE', onboard: false },
+      };
+    }
+    static get CYCLE() { return [1, 5, 8, 3, 0, 6, 4, 7, 2]; }
+
+    cycle(dir) {
+      const order = CameraDirector.CYCLE;
+      const i = Math.max(0, order.indexOf(this.mode));
+      this.setMode(order[(i + (dir < 0 ? -1 : 1) + order.length) % order.length]);
+    }
+    selectSlot(n) { // n: 1-based slot in CYCLE
+      const order = CameraDirector.CYCLE;
+      if (n >= 1 && n <= order.length) this.setMode(order[n - 1]);
+    }
     setMode(m) {
+      const info = CameraDirector.MODES[m] || CameraDirector.MODES[1];
       this.mode = m;
-      this.camera.near = m === 0 ? 0.05 : 0.3;
+      this.camera.near = info.onboard ? 0.05 : 0.3;
       this.camera.updateProjectionMatrix();
+      this._snapNext = true; // jump straight to the new rig instead of swooping
+      this._showLabel(info.name, CameraDirector.CYCLE.indexOf(m) + 1);
+    }
+
+    _showLabel(name, slot) {
+      if (typeof document === 'undefined') return;
+      let el = this._labelEl;
+      if (!el) {
+        el = this._labelEl = document.createElement('div');
+        el.id = 'f1-camlabel';
+        el.style.cssText = 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:60;' +
+          'pointer-events:none;font:800 13px Segoe UI,Arial,sans-serif;letter-spacing:3px;color:#eef1f5;' +
+          'background:rgba(8,12,18,0.72);border-left:3px solid #00d2be;padding:7px 16px 7px 13px;' +
+          'opacity:0;transition:opacity .25s ease;white-space:nowrap;';
+        document.body.appendChild(el);
+      }
+      el.textContent = (slot > 0 ? slot + '  ·  ' : '') + name;
+      el.style.opacity = '1';
+      clearTimeout(this._labelTO);
+      this._labelTO = setTimeout(() => { el.style.opacity = '0'; }, 1400);
     }
 
     update(dt, racer, racers, phase) {
@@ -99,9 +147,102 @@
         return;
       }
 
-      if (this.mode === 0) this._cockpit(dt, racer);
-      else if (this.mode === 1) this._chase(dt, racer);
-      else this._tv(dt, racer, racers);
+      const snap = this._snapNext; this._snapNext = false;
+      switch (this.mode) {
+        case 0: this._cockpit(dt, racer); break;
+        case 1: this._chase(dt, racer, 7.0, 2.1, 0.022, snap); break;
+        case 2: this._tv(dt, racer, racers); break;
+        case 3: this._onboard(dt, racer, 'tcam'); break;
+        case 4: this._onboard(dt, racer, 'nose'); break;
+        case 5: this._chase(dt, racer, 12.5, 4.3, 0.03, snap); break;
+        case 6: this._onboard(dt, racer, 'sidepod'); break;
+        case 7: this._onboard(dt, racer, 'rear'); break;
+        case 8: this._drone(dt, racer, snap); break;
+        default: this._chase(dt, racer, 7.0, 2.1, 0.022, snap);
+      }
+    }
+
+    /* ---------------- ONBOARD RIGS (car-fixed) ----------------
+       Car frame: +Z forward, +X left-ish, Y up; eye point (0,0.74,0.38),
+       halo hoop y≈0.915, front axle z=1.8, rear axle z=-1.8. */
+    _onboard(dt, racer, kind) {
+      const cam = this.camera, ph = racer.physics;
+      const v = ph.speed || 0;
+      const sinY = Math.sin(ph.yaw), cosY = Math.cos(ph.yaw);
+      // local (x,y,z) -> world
+      const toWorld = (out, x, y, z) => out.set(
+        ph.pos.x + cosY * x + sinY * z,
+        ph.pos.y + y,
+        ph.pos.z - sinY * x + cosY * z
+      );
+      const tm = performance.now() * 0.001;
+      const curb = ph.surface === 'curb' ? 1 : 0;
+      let shake = 0.0, fov = 60, roll = 0, lookUp = 0;
+
+      if (kind === 'tcam') {
+        // classic broadcast T-bar above the airbox, looking over the driver
+        toWorld(tA, 0, 1.2, -0.12);
+        toWorld(tB, 0, 0.55, 12);
+        shake = 0.002 + U.clamp(v / 90, 0, 1) * 0.004 + curb * 0.012;
+        fov = 62 + U.clamp(v / 90, 0, 1) * 8;
+        roll = -(ph.latG || 0) * 0.010;
+      } else if (kind === 'nose') {
+        // low on the nose ahead of the front axle — max sense of speed
+        toWorld(tA, 0, 0.44, 2.15);
+        toWorld(tB, 0, 0.32, 14);
+        shake = 0.003 + U.clamp(v / 90, 0, 1) * 0.008 + curb * 0.025;
+        fov = 70 + U.clamp(v / 90, 0, 1) * 10;
+        roll = -(ph.latG || 0) * 0.014;
+      } else if (kind === 'sidepod') {
+        // on the sidepod shoulder, front wheel in frame
+        toWorld(tA, 0.6, 0.6, 1.0);
+        toWorld(tB, 0.6, 0.38, 13);
+        shake = 0.003 + U.clamp(v / 90, 0, 1) * 0.006 + curb * 0.02;
+        fov = 66 + U.clamp(v / 90, 0, 1) * 8;
+        roll = -(ph.latG || 0) * 0.012;
+      } else { // rear
+        // on top of the roll hoop facing backwards: rear wing + pursuers
+        toWorld(tA, 0, 1.2, -0.05);
+        toWorld(tB, 0, 0.7, -14);
+        shake = 0.002 + U.clamp(v / 90, 0, 1) * 0.004 + curb * 0.012;
+        fov = 64;
+        roll = (ph.latG || 0) * 0.010;
+      }
+      tA.x += Math.sin(tm * 47.3) * shake + Math.sin(tm * 29.7) * shake * 0.5;
+      tA.y += Math.sin(tm * 53.7) * shake * 0.8;
+      tA.z += Math.cos(tm * 41.9) * shake;
+      // brake dive / throttle squat as a small pitch on the look target
+      tB.y += U.clamp(-(ph.longG || 0) * 0.05, -0.35, 0.35) + lookUp;
+      cam.position.copy(tA);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(tB);
+      cam.rotateZ(U.clamp(roll, -0.05, 0.05));
+      cam.fov = U.damp(cam.fov, fov, 4, dt);
+      cam.updateProjectionMatrix();
+    }
+
+    /* ---------------- DRONE ---------------- */
+    _drone(dt, racer, snap) {
+      const cam = this.camera, ph = racer.physics;
+      const v = ph.speed || 0;
+      let heading = ph.yaw;
+      if (v > 3) heading = Math.atan2(ph.vel.x, ph.vel.z);
+      this._chaseHeading = U.dampAngle(this._chaseHeading, heading, 1.8, dt);
+      const back = 20 + v * 0.06, up = 11 + v * 0.03;
+      const tm = performance.now() * 0.001;
+      tC.set(
+        ph.pos.x - Math.sin(this._chaseHeading) * back + Math.sin(tm * 0.35) * 3,
+        ph.pos.y + up + Math.sin(tm * 0.5) * 0.8,
+        ph.pos.z - Math.cos(this._chaseHeading) * back + Math.cos(tm * 0.3) * 3
+      );
+      if (snap) { cam.position.copy(tC); this._lookDamp.copy(ph.pos); }
+      else cam.position.lerp(tC, 1 - Math.exp(-2.2 * dt));
+      tB.copy(ph.pos).addScaledVector(ph.vel, 0.25);
+      this._lookDamp.lerp(tB, 1 - Math.exp(-5 * dt));
+      cam.up.set(0, 1, 0);
+      cam.lookAt(this._lookDamp);
+      cam.fov = U.damp(cam.fov, 48, 3, dt);
+      cam.updateProjectionMatrix();
     }
 
     /* ---------------- COCKPIT ---------------- */
@@ -135,20 +276,22 @@
     }
 
     /* ---------------- CHASE ---------------- */
-    _chase(dt, racer) {
+    _chase(dt, racer, baseDist = 7.0, height = 2.1, speedDist = 0.022, snap = false) {
       const cam = this.camera, ph = racer.physics;
       const v = ph.speed || 0;
       // follow the velocity heading so drifts are visible
       let heading = ph.yaw;
       if (v > 3) heading = Math.atan2(ph.vel.x, ph.vel.z);
+      if (snap) this._chaseHeading = heading;
       this._chaseHeading = U.dampAngle(this._chaseHeading, heading, 3.6, dt);
-      const dist = 7.0 + v * 0.022, height = 2.1;
+      const dist = baseDist + v * speedDist;
       tA.set(
         ph.pos.x - Math.sin(this._chaseHeading) * dist,
         ph.pos.y + height,
         ph.pos.z - Math.cos(this._chaseHeading) * dist
       );
-      cam.position.lerp(tA, 1 - Math.exp(-6.5 * dt));
+      if (snap) cam.position.copy(tA);
+      else cam.position.lerp(tA, 1 - Math.exp(-6.5 * dt));
       // look ahead of the car, biased into the corner
       const lookYaw = ph.yaw + (ph.steerAngle || 0) * 0.55 + (ph.yawRate || 0) * 0.06;
       tB.set(

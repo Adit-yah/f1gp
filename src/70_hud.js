@@ -253,7 +253,7 @@
               <div class="control-grid">
                 <div><b>W / ↑</b>Throttle</div><div><b>S / ↓</b>Brake / Reverse</div>
                 <div><b>A D</b>Steering</div><div><b>SPACE</b>Handbrake</div>
-                <div><b>C</b>Camera</div><div><b>P / ESC</b>Pause</div>
+                <div><b>C / 1-9</b>Camera</div><div><b>P / ESC</b>Pause</div>
                 <div><b>M</b>Mute</div><div><b>R</b>Restart</div>
               </div>
             </div>
